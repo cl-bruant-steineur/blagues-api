@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import jwt from 'jsonwebtoken';
+import prisma from '../../prisma';
 import { AuthHeaderBadFormat, AuthHeaderInvalidToken, AuthHeaderMissing } from '../Errors';
 import { AuthPayload } from '../types';
 
@@ -30,6 +31,15 @@ const middleware: FastifyPluginAsync = async (fastify: FastifyInstance): Promise
 
     try {
       request.auth = jwt.verify(token, process.env.JWT_TOKEN!) as AuthPayload;
+
+      const user = await prisma.user.findUnique({
+        select: { token_version: true },
+        where: { user_id: request.auth.user_id }
+      });
+
+      if (!user || user.token_version !== request.auth.token_version) {
+        return reply.code(401).send(AuthHeaderInvalidToken);
+      }
     } catch (error) {
       return reply.code(401).send(AuthHeaderInvalidToken);
     }

@@ -13,9 +13,7 @@ model User {
   user_avatar        String
   user_token         String
   user_token_refresh String
-  token              String
-  token_key          String
-  limit              Int    @default(100)
+  token_version      Int    @default(1)
 
   @@index([user_id], map: "users_user_id")
   @@map("users")

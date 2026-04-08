@@ -6,9 +6,9 @@ services:
       context: ./
       dockerfile: ./docker/Dockerfile.dev
     volumes:
-      - ./src:/app/src
-      - ./blagues.json:/app/blagues.json
-      - ./prisma:/app/prisma
+      - ./src:/app/src:z
+      - ./blagues.json:/app/blagues.json:z
+      - ./prisma:/app/prisma:z
     env_file:
       - ./.env
     ports:
@@ -20,13 +20,13 @@ services:
     container_name: blagues_api_dev.fr
     restart: unless-stopped
     build:
-      context: ../blagues-api.fr/
+      context: ./
       dockerfile: ./docker/Dockerfile.dev
     tty: true
     volumes:
-      - ../blagues-api.fr:/app:cached
+      - ./:/app:cached,z
     env_file:
-      - ../blagues-api.fr/.env
+      - .env
     depends_on:
       - app
     ports:
@@ -41,7 +41,7 @@ services:
     volumes:
       - data:/var/lib/postgresql/data
     env_file:
-      - ./.env
+      - .env
     ports:
       - '127.0.0.1:5440:5432'
     networks:

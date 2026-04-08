@@ -3,13 +3,11 @@ import { ReplyGenericInterface } from 'fastify/types/reply';
 
 export interface AuthPayload {
   user_id: string;
-  limit: 100;
-  key: string;
+  token_version: number;
   created_at: string;
 }
 
-export interface RegenerateReply extends ReplyGenericInterface {
-  token_key: string;
+export interface TokenReply extends ReplyGenericInterface {
   token: string;
 }
 
@@ -31,10 +29,6 @@ export type DashboardAuthLogin = FastifyRequest<{
 
 export type DashboardAuthUser = FastifyRequest<{
   Headers: { Authorization: `Bearer ${string}` };
-}>;
-
-export type RegenerateRequest = FastifyRequest<{
-  Body: { key: string };
 }>;
 
 export type SearchRequest = FastifyRequest<{

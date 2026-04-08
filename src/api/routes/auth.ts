@@ -1,10 +1,9 @@
 import { FastifyInstance, FastifyReply } from 'fastify';
-import { generateAPIToken, generateKey } from '../../utils';
+import { generateAPIToken } from '../../utils';
 import prisma from '../../prisma';
 import got from 'got';
 import { APIUser, OAuth2Routes, RESTPostOAuth2AccessTokenResult } from 'discord-api-types/v9';
-import { DashboardAuthLogin, DashboardAuthUser, RegenerateReply, RegenerateRequest } from '../types';
-import { MissingKey } from '../Errors';
+import { DashboardAuthLogin, DashboardAuthUser, TokenReply } from '../types';
 
 export default async (fastify: FastifyInstance): Promise<void> => {
   fastify.route({
@@ -18,7 +17,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           }
         }).json<APIUser>();
         const user = await prisma.user.findUnique({
-          select: { token: true, token_key: true },
+          select: { user_id: true },
           where: { user_id: discordUser.id }
         });
         if (!user) {
@@ -27,9 +26,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         return res.code(200).send({
           id: discordUser.id,
           username: discordUser.username,
-          avatar: discordUser.avatar,
-          token: user.token,
-          token_key: user.token_key
+          avatar: discordUser.avatar
         });
       } catch (error) {
         console.error(error);
@@ -54,9 +51,6 @@ export default async (fastify: FastifyInstance): Promise<void> => {
         }
       }).json<APIUser>();
 
-      const key = generateKey();
-      const token = generateAPIToken(discordUser.id, key, 100);
-
       await prisma.user.upsert({
         create: {
           user_id: discordUser.id,
@@ -64,9 +58,7 @@ export default async (fastify: FastifyInstance): Promise<void> => {
           user_avatar: discordUser.avatar ?? '',
           user_token: authData.access_token,
           user_token_refresh: authData.refresh_token,
-          token_key: key,
-          token,
-          limit: 100
+          token_version: 1
         },
         update: {
           user_name: discordUser.username,
@@ -81,27 +73,54 @@ export default async (fastify: FastifyInstance): Promise<void> => {
   });
 
   fastify.route({
-    url: '/regenerate',
+    url: '/token',
     method: 'POST',
-    onRequest: fastify.apiAuth,
-    handler: async (req: RegenerateRequest, res: FastifyReply) => {
-      if (!req.body || req.body.key !== req.auth!.key) {
-        return res.code(400).send(MissingKey);
+    handler: async (req: DashboardAuthUser, res: FastifyReply) => {
+      try {
+        const authorization = req.headers.authorization;
+        if (!authorization) {
+          return res.code(401).send({ error: 'Authorization header is required' });
+        }
+
+        const discordUser = await got('https://discord.com/api/v10/users/@me', {
+          headers: {
+            Authorization: authorization
+          }
+        }).json<APIUser>();
+
+        const user = await prisma.user.upsert({
+          create: {
+            user_id: discordUser.id,
+            user_name: discordUser.username,
+            user_avatar: discordUser.avatar ?? '',
+            user_token: authorization,
+            user_token_refresh: '',
+            token_version: 2
+          },
+          update: {
+            user_name: discordUser.username,
+            user_avatar: discordUser.avatar ?? '',
+            token_version: {
+              increment: 1
+            }
+          },
+          where: { user_id: discordUser.id },
+          select: {
+            user_id: true,
+            token_version: true
+          }
+        });
+
+        const token = generateAPIToken(user.user_id, user.token_version);
+        const data: TokenReply = {
+          token
+        };
+
+        return res.code(200).send(data);
+      } catch (error) {
+        console.error(error);
+        return res.code(401).send({ error });
       }
-
-      const token_key = generateKey();
-      const token = generateAPIToken(req.auth!.user_id, token_key, 100);
-      const data: RegenerateReply = {
-        token_key,
-        token
-      };
-
-      await prisma.user.update({
-        data,
-        where: { user_id: req.auth!.user_id }
-      });
-
-      return res.code(200).send(data);
     }
   });
 };
